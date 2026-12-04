@@ -54,10 +54,22 @@ sbx settings set ssh.agentForwardingEnabled false
 sbx daemon restart
 ```
 
-Sign in to Claude once. In an interactive sandbox, `/login` stores the subscription login on the host; the sandbox holds a placeholder:
+Sign in to Claude once. In an interactive sandbox, `/login` stores the subscription login on the host; the sandbox holds a placeholder. The sandbox exists only for signing in and mounts its workspace folder directly, so give it an empty folder, leave with `/exit` and remove both. The factory starts its own sandboxes, named `factory-<id>`, for every run:
 
 ```bash
-sbx run claude
+mkdir -p ~/claude-login
+```
+
+```bash
+sbx run --name claude-login claude ~/claude-login
+```
+
+```bash
+sbx rm --force claude-login
+```
+
+```bash
+rmdir ~/claude-login
 ```
 
 Build the template, from this repository’s root:
