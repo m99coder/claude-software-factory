@@ -76,10 +76,18 @@ sbx template ls
 docker image ls node24-pnpm
 ```
 
-Check the result. The policy shows a deny-all fallback with three allow rules, the secret list shows `anthropic`, the setting reads `false`, and the template list shows `node24-pnpm`:
+Check the result. The policy list shows `default-deny-all` and a `local-policy` with three network allow rules, the policy check answers “Allowed” for the registry and “Denied” for a host off the list, the secret list shows `anthropic`, the setting reads `false`, and the template list shows `node24-pnpm`:
 
 ```bash
-sbx policy ls --wide
+sbx policy ls
+```
+
+```bash
+sbx policy check network registry.npmjs.org
+```
+
+```bash
+sbx policy check network example.com
 ```
 
 ```bash
