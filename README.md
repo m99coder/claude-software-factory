@@ -40,6 +40,14 @@ Review the branch, then push it and open a draft pull request:
 
 `./factory status` lists every ticket with its status and cost, and `./factory clean <id>` removes a ticket’s sandbox and state.
 
+Watch every ticket move through the stages on a board. The command writes `dashboard.html` into the state folder, opens it in the browser and keeps it current until you stop it with Ctrl-C; the page reloads itself every three seconds:
+
+```bash
+./factory dashboard
+```
+
+The board has one column per stage and one per gate. A card shows the ticket, the stage it is in and for how long, its fix rounds and its cost; cards that wait for you sit in the gate columns, and a stopped ticket stays in the column of its last stage. `FACTORY_DASHBOARD_INTERVAL` sets the seconds between updates (default 2), and `./factory dashboard --once` writes the page a single time.
+
 [RUNBOOK.md](RUNBOOK.md) covers the one-time setup, onboarding a repository, writing a ticket and what to do when a ticket stops.
 
 ## What decides

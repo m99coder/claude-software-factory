@@ -6,6 +6,7 @@
 #   ./factory build <id>                     implement, check, review; fetch the branch into the repo
 #   ./factory publish <id>                   push the branch and open a draft pull request
 #   ./factory status [id]                    show one ticket's files, or every ticket's status
+#   ./factory dashboard [--once]             keep a board of all tickets current and open it in the browser
 #   ./factory clean <id>                     remove the ticket's sandbox and state
 #
 # FACTORY_BASE names the base branch (default: the repo's current branch) and
@@ -16,15 +17,23 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib/state.sh"
 . "$here/lib/sandbox.sh"
 . "$here/lib/stages.sh"
+. "$here/lib/dashboard.sh"
 
 usage() {
-	sed -n '2,13s/^# \{0,1\}//p' "$0" >&2
+	sed -n '2,14s/^# \{0,1\}//p' "$0" >&2
 	exit 2
 }
 
 set_status() {
 	echo "$2" >"$1/status"
 	echo "factory: $(basename "$1") is $2" >&2
+}
+
+# Marks the ticket as worked on by this process until it exits; one process per ticket.
+begin_run() {
+	! is_running "$dir" || die "$id is already running as process $(cat "$dir/pid")"
+	echo $$ >"$dir/pid"
+	trap 'sandbox_remove "$name"; rm -f "$dir/pid"' EXIT
 }
 
 # Starts the ticket's sandbox from its clean clone and puts the ticket into it.
@@ -57,7 +66,8 @@ cmd_plan() {
 	git clone --quiet --branch "$base" "$repo" "$dir/clone"
 
 	name=$(sandbox_name "$id")
-	trap 'sandbox_remove "$name"' EXIT
+	begin_run
+	set_stage "$dir" plan
 	start_sandbox
 	if ! stage_plan "$name" "$dir"; then
 		set_status "$dir" plan-failed
@@ -87,10 +97,15 @@ cmd_approve() {
 # Runs the checks; after a failure, hands the output to the fix stage, up to two times.
 checks_with_fixes() {
 	round=0
-	until stage_checks "$name" "$dir"; do
+	while :; do
+		set_stage "$dir" checks
+		if stage_checks "$name" "$dir"; then
+			return 0
+		fi
 		[ "$round" -lt 2 ] || return 1
 		round=$((round + 1))
 		echo "factory: checks fail, fix round $round" >&2
+		set_stage "$dir" "fix-checks-$round"
 		{
 			echo "The checks in \`.factory/checks.sh\` fail. The end of their output:"
 			echo
@@ -118,14 +133,16 @@ cmd_build() {
 	base=$(cat "$dir/base")
 	branch=$(cat "$dir/branch")
 	name=$(sandbox_name "$id")
-	trap 'sandbox_remove "$name"' EXIT
+	begin_run
 
+	set_stage "$dir" install
 	start_sandbox
 	sandbox_put "$name" .factory/run/plan.json <"$dir/plan.json"
 	sandbox_sh "$name" "git switch --quiet --create '$branch'" >&2
 	sandbox_sh "$name" "$(config_get "$dir/clone/.factory/factory.env" INSTALL true)" >"$dir/install.log" 2>&1 ||
 		die "the install command failed; see $dir/install.log"
 
+	set_stage "$dir" implement
 	if ! stage_write "$name" "$dir" implement implement; then
 		set_status "$dir" implement-failed
 		die "the implement stage failed; see $dir/implement.result.json"
@@ -137,6 +154,7 @@ cmd_build() {
 		die "the checks still fail after two fix rounds; see $dir/checks.log"
 	fi
 
+	set_stage "$dir" review
 	if ! stage_review "$name" "$dir" "$base"; then
 		set_status "$dir" review-failed
 		die "the review stage failed; see $dir/review.result.json"
@@ -150,6 +168,7 @@ cmd_build() {
 			echo
 			review_feedback "$dir/review.result.json"
 		} | sandbox_put "$name" .factory/run/feedback.md
+		set_stage "$dir" fix-review
 		if ! stage_write "$name" "$dir" fix fix-review || ! checks_with_fixes; then
 			set_status "$dir" needs-human
 			die "the fix after review failed; see $dir"
@@ -161,6 +180,7 @@ cmd_build() {
 	fi
 
 	# Commits are the only thing that leaves the sandbox.
+	set_stage "$dir" fetch
 	sandbox_sh "$name" "git status --porcelain" >"$dir/uncommitted.txt"
 	git -C "$dir/clone" -c transfer.fsckObjects=true fetch --quiet "sandbox-$name" "+refs/heads/$branch:refs/heads/$branch"
 	git -C "$dir/clone" diff --name-only "$base...$branch" >"$dir/changed-paths.txt"
@@ -209,8 +229,24 @@ cmd_status() {
 	done
 }
 
+cmd_dashboard() {
+	root=$(state_dir '')
+	mkdir -p "$root"
+	out=${root}dashboard.html
+	dashboard_html "$root" >"$out.tmp" && mv "$out.tmp" "$out"
+	echo "factory: the board is $out" >&2
+	[ "${1:-}" != --once ] || return 0
+	if command -v open >/dev/null; then
+		open "$out"
+	fi
+	while sleep "${FACTORY_DASHBOARD_INTERVAL:-2}"; do
+		dashboard_html "$root" >"$out.tmp" && mv "$out.tmp" "$out"
+	done
+}
+
 cmd_clean() {
 	dir=$(state_dir "$1")
+	! is_running "$dir" || die "$1 is running as process $(cat "$dir/pid")"
 	sandbox_remove "$(sandbox_name "$1")"
 	[ ! -d "$dir" ] || rm -rf "$dir"
 }
@@ -224,9 +260,10 @@ approve | build | publish | clean)
 	[ $# -eq 2 ] || usage
 	"cmd_$1" "$2"
 	;;
-status)
+status | dashboard)
+	cmd=$1
 	shift
-	cmd_status "$@"
+	"cmd_$cmd" "$@"
 	;;
 *) usage ;;
 esac

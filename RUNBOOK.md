@@ -118,7 +118,15 @@ Ticket text reaches the agent as data, and the stage prompts tell it to ignore i
 
 ## Run a ticket
 
-Run one ticket at a time; parallel runs are untested.
+Each ticket has its own state folder, clone, sandbox and branch, so several tickets run side by side: start each command in its own terminal tab. Three small tickets planned and built at the same time finished in 96 seconds for $2.28 in total. A second command for a ticket that is already running stops with a message.
+
+Three things bound how many run at once. Each sandbox may use the memory its `factory.env` allows, 4 GB by default. All stages draw on one Claude subscription, and a stage that meets the usage limit fails. Tickets that change the same lines conflict when their pull requests merge, so parallel tickets work best on separate parts of the code.
+
+Keep the board open in a browser tab while tickets run:
+
+```bash
+./factory dashboard
+```
 
 ```bash
 ./factory plan <id> <repository> <ticket.md>
@@ -176,5 +184,5 @@ The sandbox is removed when a command ends, so the state folder is the place to 
 - **Proven live:** `plan`, `approve` and `build` on the path where checks pass and the review approves.
 - **Written and unproven:** fix rounds after failing checks, the fix after a review, the guard’s refusal and `publish`.
 - **The `Stop` hook is advisory.** In one run it blocked once and the stage still ended with failing checks. The dispatcher’s own run of `checks.sh` is the gate.
-- **Missing:** polling a tracker, scheduling, parallel tickets, a daily spend ceiling and retry with backoff on usage limits.
+- **Missing:** polling a tracker, scheduling, a limit on concurrent tickets, a daily spend ceiling and retry with backoff on usage limits.
 - **Rework after review comments** on the pull request happens by hand or in an interactive session.

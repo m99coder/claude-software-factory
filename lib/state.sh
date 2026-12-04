@@ -45,3 +45,13 @@ record_cost() {
 total_cost() {
 	awk -F '\t' '{ sum += $2 } END { printf "%.2f\n", sum }' "$1/costs.tsv" 2>/dev/null || echo 0.00
 }
+
+# set_stage <dir> <stage>: records the stage a running ticket is in and when it began.
+set_stage() {
+	printf '%s\t%s\n' "$2" "$(date +%s)" >"$1/stage"
+}
+
+# is_running <dir>: succeeds while a factory process works on the ticket.
+is_running() {
+	[ -s "$1/pid" ] && kill -0 "$(cat "$1/pid")" 2>/dev/null
+}
