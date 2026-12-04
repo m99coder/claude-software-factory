@@ -207,6 +207,8 @@ cmd_publish() {
 	[ "$(cat "$dir/status" 2>/dev/null)" = ready ] || die "$1 is not ready"
 	repo=$(cat "$dir/repo")
 	branch=$(cat "$dir/branch")
+	git -C "$repo" remote get-url origin >/dev/null 2>&1 ||
+		die "$repo has no origin remote; publish needs a repository on GitHub"
 	git -C "$repo" push origin "refs/remotes/factory/$branch:refs/heads/$branch"
 	(cd "$repo" && gh pr create --draft --base "$(cat "$dir/base")" --head "$branch" \
 		--title "$(ticket_title "$dir/ticket.md")" --body-file "$dir/pr-body.md")
