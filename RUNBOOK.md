@@ -13,11 +13,13 @@ You run four commands and hold the two gates. The factory drives the stages from
 
 | Path | What it is |
 | --- | --- |
-| `factory`, `lib/`, `tests/` | The dispatcher |
+| `factory`, `lib/`, `tests/` | The dispatcher and its unit tests |
 | `templates/node/` | The sandbox template for Node.js repositories: `Dockerfile`, `build`, `verify` |
 | `harness-example/` | A complete example project, `example-slugify`, with a harness to copy and a ticket to try |
 | `<repository>/.factory/` | The harness a repository brings: prompts, schemas, checks, sandbox settings |
 | `~/.local/state/factory/<id>/` | One ticket’s state: clean clone, plan, stage results, logs, costs |
+| `~/.local/state/factory/dashboard.html` | The board that `./factory dashboard` writes |
+| `docs/` | The flow diagram in a light and a dark variant |
 
 ## Set up once
 
@@ -144,7 +146,7 @@ The example has no GitHub remote, so the ticket ends at `ready` with the branch 
 
 - **`checks.sh`:** the commands whose exit status decides whether a change passes, joined with `&&`. They run in the sandbox after dependencies are installed. Use what CI runs: lint, types, tests.
 - **`factory.env`:** `TEMPLATE` (an image from `sbx template ls`), `INSTALL` (the dependency install command), `MEMORY` and `CPUS`.
-- **`stages/implement.md` and `stages/fix.md`:** the check commands they name.
+- **`stages/implement.md`:** the check commands it names.
 - **`.gitignore`:** an entry for `.factory/run/`, where a run keeps its state.
 - **`CLAUDE.md` in the repository root:** what the project does, its commands and the rules a change follows, in under a page.
 
@@ -172,7 +174,7 @@ Ticket text reaches the agent as data, and the stage prompts tell it to ignore i
 
 ## Run a ticket
 
-Each ticket has its own state folder, clone, sandbox and branch, so several tickets run side by side: start each command in its own terminal tab. Three small tickets planned and built at the same time finished in 96 seconds for $2.28 in total. A second command for a ticket that is already running stops with a message.
+Each ticket has its own state folder, clone, sandbox and branch, so several tickets run side by side: start each command in its own terminal tab. Three small tickets planned and built at the same time finished in 96 seconds for $2.28 in total. A second `plan` or `build` for a ticket that is already running stops with a message, and so does `clean`.
 
 Three things bound how many run at once. Each sandbox may use the memory its `factory.env` allows, 4 GB by default. All stages draw on one Claude subscription, and a stage that meets the usage limit fails. Tickets that change the same lines conflict when their pull requests merge, so parallel tickets work best on separate parts of the code.
 
@@ -220,6 +222,7 @@ The sandbox is removed when a command ends, so the state folder is the place to 
 | `needs-human` after `build` | The checks fail after two fix rounds, the reviewer chose `human`, the branch is empty, or the guard refused the change | The last `factory:` line of the build output, then `checks.log`, `review.result.json` or `changed-paths.txt` | Fix the plan or the ticket and build again, or take the work over by hand |
 | `review-failed` | The review stage ended with an error | `review.result.json.err` | `./factory build <id>` again |
 
+- **“Interrupted” on the board** marks a ticket whose process ended before it set a status, for example after Ctrl-C or a restart of the Mac. After an interrupted `build`, run `./factory build <id>` again; after an interrupted `plan`, run `./factory clean <id>` and plan again.
 - **Install failures** stop `build` before any stage; `install.log` has the output. A blocked host shows in `sbx policy log`.
 - **Usage limits** on the Claude plan end a stage with an error. Wait for the limit to reset and build again.
 - **A rebuild** starts a fresh sandbox from the base branch and repeats implement, checks and review with the approved plan. The earlier attempt’s commits are gone.
@@ -230,7 +233,7 @@ The sandbox is removed when a command ends, so the state folder is the place to 
 - **After an `sbx` update,** run `templates/node/build` again. The template follows `docker.io/sbx/claude:latest`, which carries the Claude Code version.
 - **After a Claude model change,** run a past ticket again and compare cost and result before trusting unattended runs.
 - **Disk:** `sbx df` shows usage, `sbx template ls` the images, and `./factory clean <id>` removes a finished ticket’s state.
-- **Memory:** a sandbox may use up to its `MEMORY` limit. With Docker Desktop running, three sandboxes of 4 GB fit this Mac; without it, four.
+- **Memory:** a sandbox may use up to its `MEMORY` limit, so plan with the limit. On a 24 GB Mac with about 8 GB kept for macOS and apps, four sandboxes of 4 GB fit, and three while Docker Desktop runs.
 - **Leftover sandboxes:** `sbx ls` is empty between runs. `sbx rm --force <name>` removes one that an interrupted run left behind.
 
 ## Clean up
@@ -299,7 +302,7 @@ brew uninstall sbx
 
 ## Known limits
 
-- **Proven live:** `plan`, `approve` and `build` on the path where checks pass and the review approves.
+- **Proven live:** `plan`, `approve` and `build` on the path where checks pass and the review approves, for single tickets, for three tickets side by side and for the example project’s ticket.
 - **Written and unproven:** fix rounds after failing checks, the fix after a review, the guard’s refusal and `publish`.
 - **The `Stop` hook is advisory.** In one run it blocked once and the stage still ended with failing checks. The dispatcher’s own run of `checks.sh` is the gate.
 - **Missing:** polling a tracker, scheduling, a limit on concurrent tickets, a daily spend ceiling and retry with backoff on usage limits.

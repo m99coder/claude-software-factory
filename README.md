@@ -74,6 +74,8 @@ Prompts, schemas and checks are read from the clean clone on the host, so they c
 | `FACTORY_PLAN_BUDGET`, `FACTORY_REVIEW_BUDGET` | `3` | budget cap in USD per stage |
 | `FACTORY_IMPLEMENT_BUDGET` | `10` | budget cap in USD per implement or fix stage |
 | `FACTORY_MAX_DIFF_LINES` | `800` | largest change the guard lets through |
+| `FACTORY_DASHBOARD_INTERVAL` | `2` | seconds between two updates of the board |
+| `XDG_STATE_HOME` | `~/.local/state` | parent of the `factory/` folder that holds every ticket’s state and the board |
 
 The template, the install command and the sandbox size come from the repository’s `.factory/factory.env`.
 
@@ -84,7 +86,9 @@ The template, the install command and the sandbox size come from the repository�
 | `factory`, `lib/`, `tests/` | The dispatcher and its unit tests |
 | `templates/node/` | The sandbox template for Node.js repositories, with `build` and `verify` scripts |
 | `harness-example/` | A complete example project, `example-slugify`: a small TypeScript library with the `.factory/` folder and `CLAUDE.md` a repository brings and a ticket to try |
-| `RUNBOOK.md` | Setup, onboarding, tickets, failures, upkeep |
+| `docs/` | The flow diagram in a light and a dark variant |
+| `RUNBOOK.md` | Setup, onboarding, tickets, failures, upkeep, clean-up |
+| `LICENSE` | The MIT licence |
 
 ## Develop
 
