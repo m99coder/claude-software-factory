@@ -66,6 +66,16 @@ Build the template, from this repository’s root:
 templates/node/build
 ```
 
+Check that the template you built is the one `sbx` holds: both commands list `node24-pnpm` with the same image ID. The `sandbox-kit-assembled` rows are images `sbx` builds for its own use.
+
+```bash
+sbx template ls
+```
+
+```bash
+docker image ls node24-pnpm
+```
+
 Check the result. The policy shows a deny-all fallback with three allow rules, the secret list shows `anthropic`, the setting reads `false`, and the template list shows `node24-pnpm`:
 
 ```bash
