@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "files", "approach", "tests", "risks", "too_ambiguous", "questions"],
+  "properties": {
+    "summary": { "type": "string" },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "change"],
+        "properties": { "path": { "type": "string" }, "change": { "type": "string" } }
+      }
+    },
+    "approach": { "type": "string" },
+    "tests": { "type": "array", "items": { "type": "string" } },
+    "risks": { "type": "array", "items": { "type": "string" } },
+    "too_ambiguous": { "type": "boolean" },
+    "questions": { "type": "array", "items": { "type": "string" } }
+  }
+}

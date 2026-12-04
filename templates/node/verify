@@ -1,0 +1,25 @@
+#!/bin/sh
+# Checks the template against a repository: clones it, creates a sandbox from the
+# clone, runs a command in it and removes the sandbox again.
+#
+#   ./verify <repo> [command]    command defaults to a frozen install plus the tests
+#
+# TEMPLATE and BRANCH in the environment override the tag and the branch to clone.
+set -eu
+
+repo=${1:?repository path}
+command=${2:-pnpm install --frozen-lockfile && pnpm test}
+tag=${TEMPLATE:-node24-pnpm:latest}
+branch=${BRANCH:-$(git -C "$repo" branch --show-current)}
+name=verify-$(basename "$repo" | tr -c 'a-zA-Z0-9\n' '-' | cut -c1-40)
+
+# The sandbox mounts the whole folder read-only, so it gets a clean clone
+# without the checkout's untracked and ignored files.
+tmp=$(mktemp -d)
+trap 'sbx rm --force "$name" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+git clone --quiet --branch "$branch" "$repo" "$tmp/$(basename "$repo")"
+
+sbx create --no-input --no-progress --name "$name" --pull never -t "$tag" \
+	--clone -m 4g --cpus 2 --skills off -e CI=true claude "$tmp/$(basename "$repo")"
+sbx exec --no-progress "$name" sh -c 'node --version && pnpm --version && claude --version' </dev/null
+sbx exec --no-progress "$name" sh -c "$command" </dev/null

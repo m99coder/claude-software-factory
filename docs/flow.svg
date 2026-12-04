@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 945 496" width="945" height="496" role="img" aria-label="Ticket flow: you start a plan, the factory plans in a sandbox, you approve, the factory implements, checks and reviews in a second sandbox and fetches the commits, you review the branch, and the factory opens a draft pull request.">
+<style>
+svg { color: #17222e; font: 400 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+text { fill: #17222e; }
+.zone { font-weight: 600; letter-spacing: .08em; fill: #586979; }
+.b { font-weight: 600; }
+.sm { fill: #586979; font-size: 11.5px; }
+.bx { fill: #ffffff; stroke: #17222e; stroke-width: 1; }
+.ct { fill: #e9eef3; stroke: #586979; stroke-width: 1.5; stroke-dasharray: 6 4; }
+.gate { fill: #fdebd8; stroke: #b9520a; stroke-width: 1.5; }
+.ln * { fill: none; stroke: #17222e; stroke-width: 1.2; }
+</style>
+<rect width="945" height="496" fill="#ffffff"/>
+<defs><marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#17222e"/></marker></defs>
+<text class="zone" x="20" y="20">YOU</text>
+<text class="zone" x="320" y="20">FACTORY ON THE HOST · TRUSTED</text>
+<text class="zone" x="660" y="20">SANDBOX PER RUN · UNTRUSTED</text>
+<rect class="ct vm" x="660" y="32" width="265" height="94" rx="6"/>
+<rect class="ct vm" x="660" y="164" width="265" height="226" rx="6"/>
+<rect class="bx" x="320" y="40" width="280" height="34" rx="4"/><text x="332" y="62">Clone the repo, start a sandbox</text>
+<rect class="bx" x="320" y="84" width="280" height="34" rx="4"/><text x="332" y="106"><tspan class="b">1 Plan</tspan></text>
+<rect class="bx" x="320" y="128" width="280" height="34" rx="4"/><text x="332" y="150">Write plan.md, remove the sandbox</text>
+<rect class="bx" x="320" y="172" width="280" height="34" rx="4"/><text x="332" y="194">Start a fresh sandbox, install</text>
+<rect class="bx" x="320" y="216" width="280" height="34" rx="4"/><text x="332" y="238"><tspan class="b">2 Implement</tspan></text>
+<rect class="bx" x="320" y="260" width="280" height="34" rx="4"/><text x="332" y="282"><tspan class="b">3 Checks</tspan> · fix stage on fail, max 2</text>
+<rect class="bx" x="320" y="304" width="280" height="34" rx="4"/><text x="332" y="326"><tspan class="b">4 Review</tspan> · one fix stage if asked</text>
+<rect class="bx" x="320" y="348" width="280" height="34" rx="4"/><text x="332" y="370">Fetch commits, guard paths and size</text>
+<rect class="bx" x="320" y="400" width="280" height="34" rx="4"/><text x="332" y="422">Branch in your repo, sandbox removed</text>
+<rect class="bx" x="320" y="444" width="280" height="34" rx="4"/><text x="332" y="466">Push the branch, open a draft PR</text>
+<rect class="bx" x="670" y="40" width="245" height="34" rx="4"/><text x="682" y="62" class="sm">clean clone and ticket.md</text>
+<rect class="bx" x="670" y="84" width="245" height="34" rx="4"/><text x="682" y="106" class="sm">claude -p · opus · plan mode</text>
+<rect class="bx" x="670" y="172" width="245" height="34" rx="4"/><text x="682" y="194" class="sm">clone, ticket, plan; dependencies</text>
+<rect class="bx" x="670" y="216" width="245" height="34" rx="4"/><text x="682" y="238" class="sm">claude -p · sonnet · edits, commits</text>
+<rect class="bx" x="670" y="260" width="245" height="34" rx="4"/><text x="682" y="282" class="sm">checks.sh · lint, types, tests</text>
+<rect class="bx" x="670" y="304" width="245" height="34" rx="4"/><text x="682" y="326" class="sm">claude -p · opus · read-only reviewer</text>
+<rect class="bx" x="670" y="348" width="245" height="34" rx="4"/><text x="682" y="370" class="sm">git remote · commits only</text>
+<rect class="bx" x="670" y="444" width="245" height="34" rx="4"/><text x="682" y="466"><tspan class="b">GitHub</tspan> · CI, your review, merge</text>
+<rect class="bx" x="20" y="40" width="170" height="34" rx="4"/><text x="32" y="62">ticket.md</text>
+<rect class="gate" x="20" y="128" width="170" height="34" rx="17"/><text x="105" y="150" text-anchor="middle"><tspan class="b">Gate A</tspan> · read the plan</text>
+<rect class="gate" x="20" y="400" width="170" height="34" rx="17"/><text x="105" y="422" text-anchor="middle"><tspan class="b">Gate B</tspan> · read the diff</text>
+<g class="ln">
+<line x1="190" y1="57" x2="318" y2="57" marker-end="url(#fa)"/>
+<line x1="320" y1="145" x2="192" y2="145" marker-end="url(#fa)"/>
+<polyline points="40,162 40,189 318,189" marker-end="url(#fa)"/>
+<line x1="320" y1="417" x2="192" y2="417" marker-end="url(#fa)"/>
+<polyline points="40,434 40,461 318,461" marker-end="url(#fa)"/>
+<line x1="600" y1="57" x2="668" y2="57" marker-end="url(#fa)"/>
+<line x1="600" y1="101" x2="668" y2="101" marker-end="url(#fa)"/>
+<line x1="600" y1="189" x2="668" y2="189" marker-end="url(#fa)"/>
+<line x1="600" y1="233" x2="668" y2="233" marker-end="url(#fa)"/>
+<line x1="600" y1="277" x2="668" y2="277" marker-end="url(#fa)"/>
+<line x1="600" y1="321" x2="668" y2="321" marker-end="url(#fa)"/>
+<line x1="670" y1="365" x2="602" y2="365" marker-end="url(#fa)"/>
+<line x1="600" y1="461" x2="668" y2="461" marker-end="url(#fa)"/>
+<line x1="460" y1="74" x2="460" y2="82" marker-end="url(#fa)"/>
+<line x1="460" y1="118" x2="460" y2="126" marker-end="url(#fa)"/>
+<line x1="460" y1="206" x2="460" y2="214" marker-end="url(#fa)"/>
+<line x1="460" y1="250" x2="460" y2="258" marker-end="url(#fa)"/>
+<line x1="460" y1="294" x2="460" y2="302" marker-end="url(#fa)"/>
+<line x1="460" y1="338" x2="460" y2="346" marker-end="url(#fa)"/>
+<line x1="460" y1="382" x2="460" y2="398" marker-end="url(#fa)"/>
+</g>
+<g class="sm" text-anchor="middle">
+<text x="255" y="51">./factory plan</text><text x="255" y="139">plan.md</text><text x="255" y="411">factory/&lt;branch&gt;</text>
+<text x="635" y="51">create</text>
+<text x="635" y="95">prompt</text>
+<text x="635" y="183">create</text>
+<text x="635" y="227">prompt</text>
+<text x="635" y="271">run</text>
+<text x="635" y="315">prompt</text>
+<text x="635" y="359">fetch</text>
+<text x="635" y="455">push</text></g>
+<text class="sm" x="52" y="183">./factory approve, then build</text>
+<text class="sm" x="52" y="455">./factory publish</text>
+</svg>

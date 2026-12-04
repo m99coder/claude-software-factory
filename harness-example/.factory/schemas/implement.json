@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "commits", "checks_passed", "plan_deviations"],
+  "properties": {
+    "summary": { "type": "string" },
+    "commits": { "type": "array", "items": { "type": "string" } },
+    "checks_passed": { "type": "boolean" },
+    "plan_deviations": { "type": "array", "items": { "type": "string" } }
+  }
+}

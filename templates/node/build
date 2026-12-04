@@ -1,0 +1,26 @@
+#!/bin/sh
+# Builds the template image with the host's Docker and loads it into sbx:
+#
+#   ./build [tag]    tag defaults to node24-pnpm:latest
+#
+# NODE_VERSION, PNPM_VERSION and BASE in the environment override the Dockerfile's defaults.
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+tag=${1:-node24-pnpm:latest}
+
+set -- --platform linux/arm64 --tag "$tag"
+for arg in BASE NODE_VERSION PNPM_VERSION; do
+	eval "value=\${$arg:-}"
+	if [ -n "$value" ]; then
+		set -- "$@" --build-arg "$arg=$value"
+	fi
+done
+docker build "$@" "$here"
+
+# sbx keeps its own image store, so the image travels as a tar file.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+docker image save "$tag" --output "$tmp/template.tar"
+sbx template load "$tmp/template.tar"
+echo "loaded $tag; use it with: sbx create --pull never -t $tag --clone claude <repo>" >&2

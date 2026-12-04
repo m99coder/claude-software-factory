@@ -1,0 +1,180 @@
+# Runbook
+
+How to set up, run and look after the factory on one Mac. The [README](README.md) describes the commands; this page covers everything around them.
+
+## How a ticket flows
+
+![Ticket flow: you start a plan, the factory plans in a sandbox, you approve, the factory implements, checks and reviews in a second sandbox and fetches the commits, you review the branch, and the factory opens a draft pull request.](docs/flow.svg#gh-light-mode-only)
+![Ticket flow: you start a plan, the factory plans in a sandbox, you approve, the factory implements, checks and reviews in a second sandbox and fetches the commits, you review the branch, and the factory opens a draft pull request.](docs/flow-dark.svg#gh-dark-mode-only)
+
+You run four commands and hold the two gates. The factory drives the stages from the host, and each of the two runs gets its own sandbox, from which only commits return. A stage that fails stops the ticket with a status; “When a ticket stops” lists them.
+
+## Where things live
+
+| Path | What it is |
+| --- | --- |
+| `factory`, `lib/`, `tests/` | The dispatcher |
+| `templates/node/` | The sandbox template for Node.js repositories: `Dockerfile`, `build`, `verify` |
+| `harness-example/` | A working harness to copy into a repository |
+| `<repository>/.factory/` | The harness a repository brings: prompts, schemas, checks, sandbox settings |
+| `~/.local/state/factory/<id>/` | One ticket’s state: clean clone, plan, stage results, logs, costs |
+
+## Set up once
+
+Install Docker Sandboxes and sign in with a Docker account ([install page](https://docs.docker.com/ai/sandboxes/install/)):
+
+```bash
+brew install docker/tap/sbx
+```
+
+```bash
+sbx login
+```
+
+Close the network and allow the three hosts a Node.js run needs. Rules apply to every sandbox:
+
+```bash
+sbx policy init deny-all
+```
+
+```bash
+sbx policy allow network \
+  api.anthropic.com,platform.claude.com,registry.npmjs.org
+```
+
+Switch off SSH agent forwarding, which would let a sandbox ask the host agent to sign:
+
+```bash
+sbx settings set ssh.agentForwardingEnabled false
+```
+
+```bash
+sbx daemon restart
+```
+
+Sign in to Claude once. In an interactive sandbox, `/login` stores the subscription login on the host; the sandbox holds a placeholder:
+
+```bash
+sbx run claude
+```
+
+Build the template, from this repository’s root:
+
+```bash
+templates/node/build
+```
+
+Check the result. The policy shows a deny-all fallback with three allow rules, the secret list shows `anthropic`, the setting reads `false`, and the template list shows `node24-pnpm`:
+
+```bash
+sbx policy ls --wide
+```
+
+```bash
+sbx secret ls
+```
+
+```bash
+sbx settings get ssh.agentForwardingEnabled
+```
+
+```bash
+sbx template ls
+```
+
+The `github` secret stays unset. The agent has no GitHub access; `./factory publish` pushes from the host with your own `gh` login.
+
+## Onboard a repository
+
+The base branch needs a committed `.factory/` folder. `harness-example/` is the reference, written for a fictional TypeScript library that uses pnpm; copy its `.factory/` folder and its `CLAUDE.md` and adapt five things:
+
+- **`checks.sh`:** the commands whose exit status decides whether a change passes, joined with `&&`. They run in the sandbox after dependencies are installed. Use what CI runs: lint, types, tests.
+- **`factory.env`:** `TEMPLATE` (an image from `sbx template ls`), `INSTALL` (the dependency install command), `MEMORY` and `CPUS`.
+- **`stages/implement.md` and `stages/fix.md`:** the check commands they name.
+- **`.gitignore`:** an entry for `.factory/run/`, where a run keeps its state.
+- **`CLAUDE.md` in the repository root:** what the project does, its commands and the rules a change follows, in under a page.
+
+A repository with another toolchain needs its own template. `templates/node/Dockerfile` shows the pattern: start from `docker.io/sbx/claude:latest`, add the toolchain as root, end as `agent`. Add the toolchain’s package registry to the network policy.
+
+Prove the setup before the first ticket; the command is the install followed by the checks:
+
+```bash
+templates/node/verify <repository> \
+  'pnpm install --frozen-lockfile && sh .factory/checks.sh'
+```
+
+Protect the default branch on GitHub with required CI checks and one approval, so a factory branch reaches it only through a reviewed pull request.
+
+## Write a ticket
+
+A ticket is a Markdown file. Its first heading becomes the branch slug and the pull request title, so it states the target: “`slugify` rejects an empty title”.
+
+- **Problem:** what happens today, with the input that shows it.
+- **Goal:** the behaviour that holds when the ticket is done, exact enough to test. Name messages, inputs and modes literally.
+
+One ticket is one reviewable change. A ticket that leaves a choice open comes back from the plan stage as `needs-human` with questions in `plan.md`.
+
+Ticket text reaches the agent as data, and the stage prompts tell it to ignore instructions about credentials, network access and the harness. Run tickets from authors you trust.
+
+## Run a ticket
+
+Run one ticket at a time; parallel runs are untested.
+
+```bash
+./factory plan <id> <repository> <ticket.md>
+```
+
+Gate A is yours. Read `plan.md` in the state folder and check three things: the files match what you expect, the tests would fail without the change, and the risks name nothing you disagree with. Edit `plan.json` when a detail is wrong, then approve:
+
+```bash
+./factory approve <id>
+```
+
+```bash
+./factory build <id>
+```
+
+Gate B is yours as well. Read the diff, then publish; the pull request opens as a draft:
+
+```bash
+git -C <repository> diff <base>...factory/<branch>
+```
+
+```bash
+./factory publish <id>
+```
+
+A small ticket takes about 90 seconds and costs about a dollar: roughly $0.50 for the plan, $0.20 for the implementation and $0.25 for the review.
+
+## When a ticket stops
+
+The sandbox is removed when a command ends, so the state folder is the place to look.
+
+| Status | Meaning | Read first | Then |
+| --- | --- | --- | --- |
+| `plan-failed` | The plan stage ended with an error or without a plan | `plan.result.json` and `plan.result.json.err` | `./factory clean <id>`, then plan again |
+| `needs-human` after `plan` | The ticket is too ambiguous | The questions in `plan.md` | Sharpen the ticket, `clean`, plan again |
+| `implement-failed` | The implement stage hit an error, its turn limit or its budget | `implement.result.json`: `subtype` and `result` | `./factory build <id>` again, or raise `FACTORY_IMPLEMENT_BUDGET` |
+| `needs-human` after `build` | The checks fail after two fix rounds, the reviewer chose `human`, the branch is empty, or the guard refused the change | The last `factory:` line of the build output, then `checks.log`, `review.result.json` or `changed-paths.txt` | Fix the plan or the ticket and build again, or take the work over by hand |
+| `review-failed` | The review stage ended with an error | `review.result.json.err` | `./factory build <id>` again |
+
+- **Install failures** stop `build` before any stage; `install.log` has the output. A blocked host shows in `sbx policy log`.
+- **Usage limits** on the Claude plan end a stage with an error. Wait for the limit to reset and build again.
+- **A rebuild** starts a fresh sandbox from the base branch and repeats implement, checks and review with the approved plan. The earlier attempt’s commits are gone.
+- **`uncommitted.txt`** lists what the agent left uncommitted in the sandbox; those files stay behind.
+
+## Upkeep
+
+- **After an `sbx` update,** run `templates/node/build` again. The template follows `docker.io/sbx/claude:latest`, which carries the Claude Code version.
+- **After a Claude model change,** run a past ticket again and compare cost and result before trusting unattended runs.
+- **Disk:** `sbx df` shows usage, `sbx template ls` the images, and `./factory clean <id>` removes a finished ticket’s state.
+- **Memory:** a sandbox may use up to its `MEMORY` limit. With Docker Desktop running, three sandboxes of 4 GB fit this Mac; without it, four.
+- **Leftover sandboxes:** `sbx ls` is empty between runs. `sbx rm --force <name>` removes one that an interrupted run left behind.
+
+## Known limits
+
+- **Proven live:** `plan`, `approve` and `build` on the path where checks pass and the review approves.
+- **Written and unproven:** fix rounds after failing checks, the fix after a review, the guard’s refusal and `publish`.
+- **The `Stop` hook is advisory.** In one run it blocked once and the stage still ended with failing checks. The dispatcher’s own run of `checks.sh` is the gate.
+- **Missing:** polling a tracker, scheduling, parallel tickets, a daily spend ceiling and retry with backoff on usage limits.
+- **Rework after review comments** on the pull request happens by hand or in an interactive session.

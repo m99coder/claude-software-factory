@@ -1,0 +1,232 @@
+#!/bin/sh
+# Drives one ticket through plan, implement, checks and review in an sbx sandbox:
+#
+#   ./factory plan <id> <repo> <ticket.md>   plan the ticket, then stop for approval
+#   ./factory approve <id>                   approve the plan as it stands in the state folder
+#   ./factory build <id>                     implement, check, review; fetch the branch into the repo
+#   ./factory publish <id>                   push the branch and open a draft pull request
+#   ./factory status [id]                    show one ticket's files, or every ticket's status
+#   ./factory clean <id>                     remove the ticket's sandbox and state
+#
+# FACTORY_BASE names the base branch (default: the repo's current branch) and
+# FACTORY_TICKET_URL the ticket's URL for the pull request's first line.
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/lib/state.sh"
+. "$here/lib/sandbox.sh"
+. "$here/lib/stages.sh"
+
+usage() {
+	sed -n '2,13s/^# \{0,1\}//p' "$0" >&2
+	exit 2
+}
+
+set_status() {
+	echo "$2" >"$1/status"
+	echo "factory: $(basename "$1") is $2" >&2
+}
+
+# Starts the ticket's sandbox from its clean clone and puts the ticket into it.
+start_sandbox() {
+	config=$dir/clone/.factory/factory.env
+	sandbox_remove "$name"
+	sandbox_create "$name" "$dir/clone" "$(config_get "$config" TEMPLATE node24-pnpm:latest)" \
+		"$(config_get "$config" MEMORY 4g)" "$(config_get "$config" CPUS 2)"
+	sandbox_put "$name" .factory/run/ticket.md <"$dir/ticket.md"
+}
+
+cmd_plan() {
+	id=$1
+	repo=$(git -C "$2" rev-parse --show-toplevel)
+	dir=$(state_dir "$id")
+	[ ! -e "$dir" ] || die "$id already has state in $dir; ./factory clean $id removes it"
+	[ -f "$3" ] || die "no ticket file at $3"
+	base=${FACTORY_BASE:-$(git -C "$repo" branch --show-current)}
+	git -C "$repo" cat-file -e "$base:.factory/stages/plan.md" 2>/dev/null ||
+		die "branch $base of $repo has no committed .factory harness"
+
+	mkdir -p "$dir"
+	cp "$3" "$dir/ticket.md"
+	echo "$repo" >"$dir/repo"
+	echo "$base" >"$dir/base"
+	echo "$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]')-$(slugify "$(ticket_title "$dir/ticket.md")")" >"$dir/branch"
+	if [ -n "${FACTORY_TICKET_URL:-}" ]; then
+		echo "Closes [$id]($FACTORY_TICKET_URL)." >"$dir/closes"
+	fi
+	git clone --quiet --branch "$base" "$repo" "$dir/clone"
+
+	name=$(sandbox_name "$id")
+	trap 'sandbox_remove "$name"' EXIT
+	start_sandbox
+	if ! stage_plan "$name" "$dir"; then
+		set_status "$dir" plan-failed
+		die "the plan stage failed; see $dir/plan.result.json"
+	fi
+	record_cost "$dir" plan "$dir/plan.result.json"
+	jq '.structured_output' "$dir/plan.result.json" >"$dir/plan.json"
+	plan_markdown "$dir/plan.json" >"$dir/plan.md"
+	if [ "$(jq -r '.too_ambiguous' "$dir/plan.json")" = true ]; then
+		set_status "$dir" needs-human
+		die "the ticket is too ambiguous to plan; the questions are in $dir/plan.md"
+	fi
+	set_status "$dir" planned
+	echo "factory: read $dir/plan.md, then run ./factory approve $id" >&2
+}
+
+cmd_approve() {
+	dir=$(state_dir "$1")
+	case $(cat "$dir/status" 2>/dev/null) in
+	planned | approved) ;;
+	*) die "$1 has no plan waiting for approval" ;;
+	esac
+	shasum -a 256 <"$dir/plan.json" >"$dir/approved"
+	set_status "$dir" approved
+}
+
+# Runs the checks; after a failure, hands the output to the fix stage, up to two times.
+checks_with_fixes() {
+	round=0
+	until stage_checks "$name" "$dir"; do
+		[ "$round" -lt 2 ] || return 1
+		round=$((round + 1))
+		echo "factory: checks fail, fix round $round" >&2
+		{
+			echo "The checks in \`.factory/checks.sh\` fail. The end of their output:"
+			echo
+			tail -n 60 "$dir/checks.log"
+		} | sandbox_put "$name" .factory/run/feedback.md
+		stage_write "$name" "$dir" fix "fix-checks-$round" || return 1
+		record_cost "$dir" "fix-checks-$round" "$dir/fix-checks-$round.result.json"
+	done
+}
+
+cmd_build() {
+	id=$1
+	dir=$(state_dir "$id")
+	# An approved ticket builds; one that stopped during an earlier build builds again.
+	case $(cat "$dir/status" 2>/dev/null) in
+	approved | implement-failed | review-failed | needs-human) ;;
+	*) die "$id is not waiting for a build" ;;
+	esac
+	[ -f "$dir/approved" ] || die "$id has no approved plan"
+	awk -F '\t' '$1 == "plan"' "$dir/costs.tsv" >"$dir/costs.tsv.build"
+	mv "$dir/costs.tsv.build" "$dir/costs.tsv"
+	[ "$(shasum -a 256 <"$dir/plan.json")" = "$(cat "$dir/approved")" ] ||
+		die "the plan changed after its approval; run ./factory approve $id again"
+	repo=$(cat "$dir/repo")
+	base=$(cat "$dir/base")
+	branch=$(cat "$dir/branch")
+	name=$(sandbox_name "$id")
+	trap 'sandbox_remove "$name"' EXIT
+
+	start_sandbox
+	sandbox_put "$name" .factory/run/plan.json <"$dir/plan.json"
+	sandbox_sh "$name" "git switch --quiet --create '$branch'" >&2
+	sandbox_sh "$name" "$(config_get "$dir/clone/.factory/factory.env" INSTALL true)" >"$dir/install.log" 2>&1 ||
+		die "the install command failed; see $dir/install.log"
+
+	if ! stage_write "$name" "$dir" implement implement; then
+		set_status "$dir" implement-failed
+		die "the implement stage failed; see $dir/implement.result.json"
+	fi
+	record_cost "$dir" implement "$dir/implement.result.json"
+
+	if ! checks_with_fixes; then
+		set_status "$dir" needs-human
+		die "the checks still fail after two fix rounds; see $dir/checks.log"
+	fi
+
+	if ! stage_review "$name" "$dir" "$base"; then
+		set_status "$dir" review-failed
+		die "the review stage failed; see $dir/review.result.json"
+	fi
+	record_cost "$dir" review "$dir/review.result.json"
+	verdict=$(jq -r '.structured_output.verdict' "$dir/review.result.json")
+	if [ "$verdict" = fix ]; then
+		echo "factory: review asks for fixes" >&2
+		{
+			echo "A reviewer found these defects in the change:"
+			echo
+			review_feedback "$dir/review.result.json"
+		} | sandbox_put "$name" .factory/run/feedback.md
+		if ! stage_write "$name" "$dir" fix fix-review || ! checks_with_fixes; then
+			set_status "$dir" needs-human
+			die "the fix after review failed; see $dir"
+		fi
+		record_cost "$dir" fix-review "$dir/fix-review.result.json"
+	elif [ "$verdict" = human ]; then
+		set_status "$dir" needs-human
+		die "the reviewer hands the ticket to a human; see $dir/review.result.json"
+	fi
+
+	# Commits are the only thing that leaves the sandbox.
+	sandbox_sh "$name" "git status --porcelain" >"$dir/uncommitted.txt"
+	git -C "$dir/clone" -c transfer.fsckObjects=true fetch --quiet "sandbox-$name" "+refs/heads/$branch:refs/heads/$branch"
+	git -C "$dir/clone" diff --name-only "$base...$branch" >"$dir/changed-paths.txt"
+	[ -s "$dir/changed-paths.txt" ] || {
+		set_status "$dir" needs-human
+		die "the branch holds no change"
+	}
+	blocked=$(guard_paths <"$dir/changed-paths.txt")
+	lines=$(git -C "$dir/clone" diff --numstat "$base...$branch" | awk '{ sum += $1 + $2 } END { print sum + 0 }')
+	if [ -n "$blocked" ] || [ "$lines" -gt "${FACTORY_MAX_DIFF_LINES:-800}" ]; then
+		set_status "$dir" needs-human
+		die "the change touches guarded paths or is too large ($lines lines): $blocked"
+	fi
+
+	git -C "$repo" fetch --quiet "$dir/clone" "+refs/heads/$branch:refs/remotes/factory/$branch"
+	pr_body "$dir" >"$dir/pr-body.md"
+	set_status "$dir" ready
+	echo "factory: review with git -C $repo diff $base...factory/$branch, then run ./factory publish $id" >&2
+	echo "factory: total cost \$$(total_cost "$dir")" >&2
+}
+
+cmd_publish() {
+	dir=$(state_dir "$1")
+	[ "$(cat "$dir/status" 2>/dev/null)" = ready ] || die "$1 is not ready"
+	repo=$(cat "$dir/repo")
+	branch=$(cat "$dir/branch")
+	git -C "$repo" push origin "refs/remotes/factory/$branch:refs/heads/$branch"
+	(cd "$repo" && gh pr create --draft --base "$(cat "$dir/base")" --head "$branch" \
+		--title "$(ticket_title "$dir/ticket.md")" --body-file "$dir/pr-body.md")
+	set_status "$dir" published
+}
+
+cmd_status() {
+	if [ $# -eq 1 ]; then
+		dir=$(state_dir "$1")
+		[ -d "$dir" ] || die "$1 has no state"
+		echo "status: $(cat "$dir/status" 2>/dev/null || echo unknown)"
+		echo "branch: $(cat "$dir/branch")"
+		echo "cost:   \$$(total_cost "$dir")"
+		echo "state:  $dir"
+		return
+	fi
+	for dir in "$(state_dir '')"*/; do
+		[ -d "$dir" ] || continue
+		printf '%-20s %-18s $%s\n' "$(basename "$dir")" "$(cat "$dir/status" 2>/dev/null || echo unknown)" "$(total_cost "$dir")"
+	done
+}
+
+cmd_clean() {
+	dir=$(state_dir "$1")
+	sandbox_remove "$(sandbox_name "$1")"
+	[ ! -d "$dir" ] || rm -rf "$dir"
+}
+
+case ${1:-} in
+plan)
+	[ $# -eq 4 ] || usage
+	cmd_plan "$2" "$3" "$4"
+	;;
+approve | build | publish | clean)
+	[ $# -eq 2 ] || usage
+	"cmd_$1" "$2"
+	;;
+status)
+	shift
+	cmd_status "$@"
+	;;
+*) usage ;;
+esac
