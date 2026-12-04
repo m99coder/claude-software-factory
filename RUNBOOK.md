@@ -37,6 +37,8 @@ Close the network and allow the three hosts a Node.js run needs. Rules apply to 
 sbx policy init deny-all
 ```
 
+On a machine where the policy is already set up, `init` stops with “global network policy is already initialized”. Leave it as it is and continue: `sbx policy reset` would remove the existing rules.
+
 ```bash
 sbx policy allow network \
   api.anthropic.com,platform.claude.com,registry.npmjs.org
