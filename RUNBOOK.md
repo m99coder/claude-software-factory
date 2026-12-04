@@ -233,6 +233,70 @@ The sandbox is removed when a command ends, so the state folder is the place to 
 - **Memory:** a sandbox may use up to its `MEMORY` limit. With Docker Desktop running, three sandboxes of 4 GB fit this Mac; without it, four.
 - **Leftover sandboxes:** `sbx ls` is empty between runs. `sbx rm --force <name>` removes one that an interrupted run left behind.
 
+## Clean up
+
+### After a demonstration
+
+Remove each ticket’s sandbox and state, the copy of the example project and the board page. Use the identifiers `./factory status` lists.
+
+```bash
+./factory clean DEMO-1
+```
+
+```bash
+rm -rf ~/example-slugify
+```
+
+```bash
+rm ~/.local/state/factory/dashboard.html
+```
+
+Nothing is left running when this prints “No sandboxes found”:
+
+```bash
+sbx ls
+```
+
+The machine is then set up and without tickets, ready for the next run.
+
+### Remove the setup
+
+Each command undoes one part of the one-time setup. Remove the template from `sbx` and from Docker, and the images `sbx` built for its own use:
+
+```bash
+sbx template rm node24-pnpm:latest
+```
+
+```bash
+docker image rm node24-pnpm:latest
+```
+
+```bash
+sbx template prune
+```
+
+Remove the stored Claude login:
+
+```bash
+sbx secret rm anthropic
+```
+
+Remove the factory’s state and the factory itself; the code stays on GitHub:
+
+```bash
+rm -rf ~/.local/state/factory
+```
+
+```bash
+rm -rf <path of this repository>
+```
+
+Two settings are safer left as they are while `sbx` stays installed. `sbx policy reset` deletes the deny-all policy with its three allowed hosts and asks for a new one, which opens the network for every sandbox unless you choose deny-all again. SSH agent forwarding stays off. To remove `sbx` as well:
+
+```bash
+brew uninstall sbx
+```
+
 ## Known limits
 
 - **Proven live:** `plan`, `approve` and `build` on the path where checks pass and the review approves.
