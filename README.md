@@ -10,7 +10,7 @@ A dispatcher that takes one ticket through plan, implement, checks and review wi
 - `sbx`, signed in, with a stored `anthropic` secret and a deny-all network policy that allows the model API and the package registry
 - a template image loaded into `sbx`; `templates/node/build` builds one for Node.js repositories
 - `git`, `jq` and, for `publish`, `gh`
-- a repository whose base branch has the `.factory/` harness committed: stage prompts, result schemas, `checks.sh`, `settings.json`, `agents.json` and `factory.env`; `harness-example/` is a working one for a pnpm repository
+- a repository whose base branch has the `.factory/` harness committed: stage prompts, result schemas, `checks.sh`, `settings.json`, `agents.json` and `factory.env`; `harness-example/` is a complete example project with a working one
 
 ## Run a ticket
 
@@ -83,7 +83,7 @@ The template, the install command and the sandbox size come from the repositoryâ
 | --- | --- |
 | `factory`, `lib/`, `tests/` | The dispatcher and its unit tests |
 | `templates/node/` | The sandbox template for Node.js repositories, with `build` and `verify` scripts |
-| `harness-example/` | The `.factory/` folder and `CLAUDE.md` a repository brings, written for a fictional TypeScript library, `example-slugify` |
+| `harness-example/` | A complete example project, `example-slugify`: a small TypeScript library with the `.factory/` folder and `CLAUDE.md` a repository brings and a ticket to try |
 | `RUNBOOK.md` | Setup, onboarding, tickets, failures, upkeep |
 
 ## Develop

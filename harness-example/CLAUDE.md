@@ -8,7 +8,7 @@ A TypeScript library that turns a title into a URL slug. `src/index.ts` exports 
 - `pnpm exec biome check .` lints and checks formatting; `pnpm exec biome check --write .` fixes what it can.
 - `pnpm exec tsc --noEmit` checks types.
 - `CI=true pnpm test` runs the tests once.
-- `pnpm build` bundles to `dist/`, which stays out of git; the release workflow builds it.
+- `pnpm build` compiles to `dist/`, which stays out of git.
 
 ## Rules
 

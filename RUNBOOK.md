@@ -15,7 +15,7 @@ You run four commands and hold the two gates. The factory drives the stages from
 | --- | --- |
 | `factory`, `lib/`, `tests/` | The dispatcher |
 | `templates/node/` | The sandbox template for Node.js repositories: `Dockerfile`, `build`, `verify` |
-| `harness-example/` | A working harness to copy into a repository |
+| `harness-example/` | A complete example project, `example-slugify`, with a harness to copy and a ticket to try |
 | `<repository>/.factory/` | The harness a repository brings: prompts, schemas, checks, sandbox settings |
 | `~/.local/state/factory/<id>/` | One ticket’s state: clean clone, plan, stage results, logs, costs |
 
@@ -116,9 +116,31 @@ sbx template ls
 
 The `github` secret stays unset. The agent has no GitHub access; `./factory publish` pushes from the host with your own `gh` login.
 
+## Try it with the example project
+
+`harness-example/` is a complete small TypeScript library, `example-slugify`, with the harness committed and a ticket in `tickets/`. Copy it out of this repository and make it a repository of its own; its path is the `<repository>` of the commands below:
+
+```bash
+cp -R harness-example ~/example-slugify
+```
+
+```bash
+cd ~/example-slugify && git init -b main && git add -A && \
+  git commit -m "chore: add example-slugify"
+```
+
+Prove the copy with the `verify` command from the next section, then run its ticket:
+
+```bash
+./factory plan DEMO-1 ~/example-slugify \
+  ~/example-slugify/tickets/reject-empty-title.md
+```
+
+The example has no GitHub remote, so the ticket ends at `ready` with the branch `factory/<branch>` in the copy; `publish` needs a repository on GitHub.
+
 ## Onboard a repository
 
-The base branch needs a committed `.factory/` folder. `harness-example/` is the reference, written for a fictional TypeScript library that uses pnpm; copy its `.factory/` folder and its `CLAUDE.md` and adapt five things:
+`<repository>` is the path to the local clone of the project; tickets start from the branch that is checked out there. That branch needs a committed `.factory/` folder. Copy the `.factory/` folder and the `CLAUDE.md` from `harness-example/` and adapt five things:
 
 - **`checks.sh`:** the commands whose exit status decides whether a change passes, joined with `&&`. They run in the sandbox after dependencies are installed. Use what CI runs: lint, types, tests.
 - **`factory.env`:** `TEMPLATE` (an image from `sbx template ls`), `INSTALL` (the dependency install command), `MEMORY` and `CPUS`.
